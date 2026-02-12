@@ -8,27 +8,44 @@ pub enum InputMethod {
     Vni = 1,
 }
 
+/// Application settings for Gõ Nhanh
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Settings {
+    /// Whether the Vietnamese input method is currently enabled
     pub enabled: bool,
+    /// The selected input method (Telex or VNI)
     pub method: InputMethod,
+    /// Whether to use modern orthography for tone placement (hoà vs hòa)
     pub modern_tone: bool,
+    /// Automatically capitalize the first letter after sentence-ending punctuation
     pub auto_capitalize: bool,
+    /// Enable spell checking (not fully implemented in all modes)
     pub spell_check: bool,
+    /// Flag to track if this is the first time the application is running
     pub is_first_run: bool,
+
+    // --- Telex specific shortcuts ---
+    /// Enable 'w' as 'ư' shortcut at the start of a word
     #[serde(default = "default_true")]
     pub w_as_u_at_start: bool,
+    /// Enable bracket shortcuts: ']' -> 'ư', '[' -> 'ơ'
     #[serde(default = "default_true")]
     pub bracket_as_uo: bool,
+
+    // --- System integration ---
+    /// Automatically run the application when Windows starts
     #[serde(default)]
     pub run_with_system: bool,
+    /// Automatically switch input mode based on the active application
     #[serde(default)]
     pub auto_switch_mode: bool,
+    /// Automatically restore English words when a Vietnamese transform seems incorrect
     #[serde(default)]
-
     pub auto_restore_english: bool,
+    /// Show the main control window when the application starts
     #[serde(default)]
     pub show_window_on_start: bool,
+    /// Enable debug logging to a local file
     #[serde(default)]
     pub debug_enabled: bool,
 }
