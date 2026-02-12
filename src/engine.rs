@@ -4,8 +4,8 @@ use parking_lot::Mutex;
 use std::sync::Arc;
 use crate::settings::Settings;
 
-// Public alias for Result to be used by hook
-pub use gonhanh_core::engine::Result as ImeResult;
+// Public alias for Result and flags to be used by hook
+pub use gonhanh_core::engine::{Result as ImeResult, FLAG_KEY_CONSUMED};
 
 pub struct EngineWrapper {
     core: CoreEngine,
@@ -29,13 +29,13 @@ impl EngineWrapper {
         Self { core, settings }
     }
 
-    pub fn process_key(&mut self, keycode: u16, _shift: bool, capslock: bool) -> CoreResult {
+    pub fn process_key(&mut self, keycode: u16, shift: bool, capslock: bool) -> CoreResult {
         // Core handles the logic. We just pass the mapped key.
         // If keycode mapping failed (e.g. keycode == 0), caller shouldn't call this or we handle it.
         // We assume valid keycode here.
-        self.core.on_key(keycode, capslock, false) 
+        self.core.on_key_ext(keycode, capslock, false, shift)
         // Note: 'ctrl' param is false because we handle shortcuts locally or pass them?
-        // Core takes (key, caps, ctrl).
+        // Core takes (key, caps, ctrl, shift).
         // If we want core to handle Ctrl shortcuts/bypass, we should pass correct Ctrl state.
         // For now pass false (assuming no Ctrl combos handled by IME core logic).
     }

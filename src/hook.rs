@@ -1,4 +1,4 @@
-use crate::engine::{ImeResult, ENGINE};
+use crate::engine::{ImeResult, ENGINE, FLAG_KEY_CONSUMED};
 use crate::key_map::map_vk_to_core;
 use gonhanh_core::engine::Action;
 
@@ -27,6 +27,8 @@ use windows::Win32::Foundation::{HANDLE};
 static mut HOOK_HANDLE: HHOOK = HHOOK(0);
 static HOOK_INSTALLED: AtomicBool = AtomicBool::new(false);
 
+const CF_UNICODETEXT: u32 = 13;
+
 
 fn set_clipboard_text(text: &str) {
     unsafe {
@@ -43,8 +45,7 @@ fn set_clipboard_text(text: &str) {
                     std::ptr::copy_nonoverlapping(wide.as_ptr() as *const u8, p_mem as *mut u8, bytes);
                     let _ = GlobalUnlock(h_mem);
                     
-                    // CF_UNICODETEXT = 13
-                    let _ = SetClipboardData(13, HANDLE(h_mem.0 as isize));
+                    let _ = SetClipboardData(CF_UNICODETEXT, HANDLE(h_mem.0 as isize));
                 }
             }
             let _ = CloseClipboard();
@@ -169,15 +170,15 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
              // but we still call it to clear state.
              
              let result = engine.process_key(core_key, shift_down, caps_on);
+             let action = result.action;
+             let key_consumed = (result.flags & FLAG_KEY_CONSUMED) != 0;
              
-             match result.action {
-                 x if x == Action::None as u8 => {}
-                 x if x == Action::Send as u8 || x == Action::Restore as u8 => {
-                      drop(engine);
-                      send_replacement(&result);
-                      return LRESULT(1);
-                 }
-                 _ => {}
+             if action == Action::Send as u8 || action == Action::Restore as u8 {
+                  drop(engine);
+                  send_replacement(&result);
+                  return LRESULT(1);
+             } else if key_consumed {
+                  return LRESULT(1);
              }
         }
     }
@@ -268,8 +269,19 @@ unsafe fn send_replacement(res: &ImeResult) {
     for i in 0..res.count as usize {
         let c = res.chars[i];
         if c != 0 {
-            inputs.push(create_unicode_input(c, false));
-            inputs.push(create_unicode_input(c, true));
+            if c <= 0xFFFF {
+                inputs.push(create_unicode_input(c as u16, false));
+                inputs.push(create_unicode_input(c as u16, true));
+            } else {
+                // Non-BMP characters: use surrogate pairs
+                let c = c - 0x10000;
+                let high = ((c >> 10) as u16) + 0xD800;
+                let low = ((c & 0x3FF) as u16) + 0xDC00;
+                inputs.push(create_unicode_input(high, false));
+                inputs.push(create_unicode_input(high, true));
+                inputs.push(create_unicode_input(low, false));
+                inputs.push(create_unicode_input(low, true));
+            }
         }
     }
 
@@ -325,7 +337,7 @@ fn create_key_input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
     }
 }
 
-fn create_unicode_input(c: u32, up: bool) -> INPUT {
+fn create_unicode_input(c: u16, up: bool) -> INPUT {
     let mut flags = KEYEVENTF_UNICODE;
     if up {
         flags |= KEYEVENTF_KEYUP;
@@ -336,7 +348,7 @@ fn create_unicode_input(c: u32, up: bool) -> INPUT {
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: VIRTUAL_KEY(0),
-                wScan: c as u16, // Assuming BMP
+                wScan: c,
                 dwFlags: flags,
                 time: 0,
                 dwExtraInfo: 0,
